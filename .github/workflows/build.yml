@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -25,7 +29,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Geranium
+          name: Geranium-${{ matrix.os }}
           path: |
             out/*.tipa
             build.log
