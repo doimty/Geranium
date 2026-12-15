@@ -43,6 +43,8 @@ final class MapViewModel: ObservableObject {
         engine.session.isActive ? "停止模拟" : "开始模拟"
     }
 
+    var isSpoofingActive: Bool { engine.session.isActive }
+
     var primaryButtonDisabled: Bool {
         if engine.session.isActive { return false }
         return selectedLocation == nil

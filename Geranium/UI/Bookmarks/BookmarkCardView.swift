@@ -3,6 +3,7 @@
 //  Geranium
 //
 //  Created by Codex on 22.05.2024.
+//  MK 扁平卡片风格（圆角 24、渐变发丝边、状态胶囊）。
 //
 
 import SwiftUI
@@ -13,40 +14,51 @@ struct BookmarkCardView: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(bookmark.name)
-                        .font(.headline)
-                    Spacer()
+            HStack(alignment: .top, spacing: 12) {
+                MKTile(symbol: isActive ? "location.fill" : "bookmark.fill", size: 40)
 
-                    if isActive {
-                        Label("正在使用", systemImage: "dot.radiowaves.right")
-                            .font(.caption2)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.green.opacity(0.2), in: Capsule())
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(bookmark.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(MK.text)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if isActive {
+                            MKStatusPill(text: "正在使用", kind: .ok)
+                        }
                     }
-                }
 
-                if let note = bookmark.note, !note.isEmpty {
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                    if let note = bookmark.note, !note.isEmpty {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundColor(MK.secondary)
+                            .lineLimit(2)
+                    }
 
-                Text(bookmark.coordinateDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    Text(bookmark.coordinateDescription)
+                        .font(.footnote)
+                        .foregroundColor(MK.tertiary)
+                }
             }
-            .padding()
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.05))
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .mkCard()
+            .contentShape(RoundedRectangle(cornerRadius: MK.cardRadius, style: .circular))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MKPressStyle())
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+    }
+}
+
+/// 卡片按下：略暗并缩到 98%。
+struct MKPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

@@ -50,22 +50,32 @@ struct BookmarksScreen: View {
 
     private var bookmarksList: some View {
         List {
-            Section {
-                if bookmarkStore.bookmarks.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "bookmark.slash")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("暂无收藏")
-                            .font(.headline)
-                        Text("在地图上放置定位点或使用右上角的 + 号即可保存常用位置。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
+            if bookmarkStore.bookmarks.isEmpty {
+                VStack(spacing: 12) {
+                    MKTile(symbol: "bookmark.slash", color: MK.secondary, size: 56)
+                    Text("暂无收藏")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(MK.text)
+                    Text("在地图上放置定位点或使用右上角的 + 号即可保存常用位置。")
+                        .font(.footnote)
+                        .foregroundColor(MK.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.vertical, 28)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity)
+                .mkCard()
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            } else {
+                MKSectionHeader(title: "收藏的地点")
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                } else {
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 2, trailing: 16))
+                    .moveDisabled(true)
+                    .deleteDisabled(true)
+
                     ForEach(bookmarkStore.bookmarks) { bookmark in
                         BookmarkCardView(bookmark: bookmark,
                                          isActive: bookmark.id == bookmarkStore.lastUsedBookmarkID,
@@ -89,12 +99,11 @@ struct BookmarksScreen: View {
                     }
                     .onMove(perform: viewModel.moveBookmarks)
                     .onDelete(perform: viewModel.deleteBookmarks)
-                }
-            } header: {
-                Text("收藏的地点")
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+        .mkHideListBackground()
+        .mkPageBackground()
         .navigationTitle("收藏")
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -106,6 +115,7 @@ struct BookmarksScreen: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: viewModel.addBookmark) {
                     Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 20, weight: .semibold))
                 }
                 .accessibilityLabel(Text("新增收藏"))
             }

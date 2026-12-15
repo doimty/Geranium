@@ -46,6 +46,7 @@ struct MainTabView: View {
         self.settingsViewModel = settingsViewModel
         // 系统底栏只做容器，不显示。
         UITabBar.appearance().isHidden = true
+        MK.installAppearance()
     }
 
     var body: some View {
@@ -492,6 +493,215 @@ final class LiquidDock: UIView {
             UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) {
                 self.pill.bounds.size = rest
                 self.pill.layer.cornerRadius = rest.height / 2
+            }
+        }
+    }
+}
+
+// MARK: - MK 设计系统（SwiftUI 版，取自 MntKit 3.2.1 墨蓝扁平风格）
+// 扁平卡片 + 渐变发丝描边、无阴影；圆角 24（卡片）/ 18（输入框、小卡）/ 12（图标块）；按钮一律胶囊。
+// 颜色跟随系统浅色/深色；强调色沿用 Geranium 自己的 AccentColor。
+
+enum MK {
+    static let text = Color(uiColor: Glass.text)
+    static let secondary = Color(uiColor: Glass.dyn(Glass.rgb(0x58607E), Glass.rgb(0x9AA3C7)))
+    static let tertiary = Color(uiColor: Glass.dyn(Glass.rgb(0x676E8A), Glass.rgb(0x6E7699)))
+    static let accent = Color(uiColor: LiquidTheme.accent)
+    static let online = Color(uiColor: Glass.dyn(Glass.rgb(0x16724A), Glass.rgb(0x30D158)))
+    static let danger = Color(uiColor: Glass.dyn(Glass.rgb(0xB3261E), Glass.rgb(0xFF7D6E)))
+    /// 卡片底：浅色不透明白，深色墨蓝 36%。
+    static let fillUI = Glass.dyn(Glass.rgb(0xFFFFFF), Glass.rgb(0x141E50, 0.36))
+    static let fill = Color(uiColor: fillUI)
+    static let pageBaseUI = Glass.dyn(Glass.rgb(0xF3F5FB), UIColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 1))
+    static let separator = Color(uiColor: Glass.separator)
+    static func wash(_ dark: CGFloat, light: CGFloat) -> Color { Color(uiColor: Glass.wash(dark, light: light)) }
+
+    static let cardRadius: CGFloat = 24
+    static let fieldRadius: CGFloat = 18
+    static let tileRadius: CGFloat = 12
+
+    /// 全局外观：导航栏、列表背景、开关颜色。
+    static func installAppearance() {
+        let scrolled = UINavigationBarAppearance()
+        scrolled.configureWithTransparentBackground()
+        scrolled.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterial)
+        let top = UINavigationBarAppearance()
+        top.configureWithTransparentBackground()
+        for a in [scrolled, top] {
+            a.titleTextAttributes = [.foregroundColor: Glass.text]
+            a.largeTitleTextAttributes = [.foregroundColor: Glass.text]
+        }
+        let bar = UINavigationBar.appearance()
+        bar.standardAppearance = scrolled
+        bar.compactAppearance = scrolled
+        bar.scrollEdgeAppearance = top
+        bar.tintColor = LiquidTheme.accent
+        UITableView.appearance().backgroundColor = .clear
+        UISwitch.appearance().onTintColor = LiquidTheme.accent
+    }
+}
+
+/// 渐变发丝描边（EdgeLayer 的 SwiftUI 版）：顶部稍亮，底部稍淡。
+struct MKEdge<S: InsettableShape>: View {
+    var shape: S
+    var body: some View {
+        shape.strokeBorder(LinearGradient(colors: [MK.wash(0.10, light: 0.14), MK.wash(0.04, light: 0.07)],
+                                          startPoint: .top, endPoint: .bottom), lineWidth: 1)
+    }
+}
+
+extension View {
+    /// 扁平卡片：卡片底色 + 渐变发丝边，无阴影。`material`：叠在地图上时先垫一层毛玻璃。
+    func mkCard(radius: CGFloat = MK.cardRadius, material: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        return self
+            .background {
+                ZStack {
+                    if material { shape.fill(.ultraThinMaterial) }
+                    shape.fill(material ? MK.fill.opacity(0.78) : MK.fill)
+                }
+            }
+            .overlay(MKEdge(shape: shape))
+            .clipShape(shape)
+    }
+
+    /// 页面背景（MntKit Backdrop：雾白 / 近黑斜向渐变 + 靛蓝、青色两团光）。
+    func mkPageBackground() -> some View {
+        background(MKBackdrop().ignoresSafeArea())
+    }
+
+    /// 列表去掉系统底色，露出页面背景。
+    @ViewBuilder
+    func mkHideListBackground() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollContentBackground(.hidden)
+        } else {
+            self
+        }
+    }
+}
+
+struct MKBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                LinearGradient(colors: dark
+                               ? [Color(red: 0.07, green: 0.07, blue: 0.10), Color(red: 0.05, green: 0.05, blue: 0.08), Color(red: 0.03, green: 0.05, blue: 0.06)]
+                               : [Color(uiColor: Glass.rgb(0xF8F9FE)), Color(uiColor: Glass.rgb(0xF1F3FB)), Color(uiColor: Glass.rgb(0xEAF2F3))],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [Color(uiColor: .systemIndigo).opacity(dark ? 0.12 : 0.10), .clear],
+                               center: UnitPoint(x: 0.85, y: 0.08), startRadius: 0, endRadius: w * 0.7)
+                RadialGradient(colors: [Color(uiColor: .systemTeal).opacity(dark ? 0.06 : 0.08), .clear],
+                               center: UnitPoint(x: 0.05, y: 0.62), startRadius: 0, endRadius: w * 0.6)
+            }
+            .frame(width: w, height: h)
+        }
+    }
+}
+
+/// 胶囊按钮（MKDialog 按钮）：强调色淡底 + 同色发丝边；按下 97% 微缩，禁用变淡。
+struct MKCapsuleButtonStyle: ButtonStyle {
+    var tint: Color? = MK.accent
+    var filled = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let t = tint ?? MK.text
+        return configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundColor(filled ? .white : t)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Capsule().fill(filled ? t : (tint == nil ? MK.wash(0.08, light: 0.06) : t.opacity(0.14))))
+            .overlay(Capsule().strokeBorder(filled ? Color.clear : t.opacity(0.4), lineWidth: 1 / UIScreen.main.scale))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .scaleEffect(configuration.isPressed && enabled ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// 状态胶囊：圆点 + 文字，绿色 / 灰色 / 红色。
+struct MKStatusPill: View {
+    enum Kind { case ok, neutral, bad }
+    var text: String
+    var kind: Kind
+
+    var body: some View {
+        let (dot, fg, bg): (Color, Color, Color) = {
+            switch kind {
+            case .ok: return (.green, MK.online, Color.green.opacity(0.14))
+            case .neutral: return (Color(uiColor: .systemGray2), MK.secondary, Color.gray.opacity(0.14))
+            case .bad: return (.red, MK.danger, Color.red.opacity(0.13))
+            }
+        }()
+        HStack(spacing: 6) {
+            Circle().fill(dot).frame(width: 7, height: 7)
+            Text(text).font(.system(size: 12, weight: .semibold)).foregroundColor(fg)
+        }
+        .padding(.leading, 9).padding(.trailing, 10).padding(.vertical, 4)
+        .background(Capsule().fill(bg))
+        .fixedSize()
+    }
+}
+
+/// 图标块：强调色淡底圆角方块 + 彩色 SF Symbol（行图标）。
+struct MKTile: View {
+    var symbol: String
+    var color: Color = MK.accent
+    var size: CGFloat = 30
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.47, weight: .semibold))
+            .foregroundColor(color)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.3, style: .circular).fill(color.opacity(0.16)))
+    }
+}
+
+/// 分组标题（卡片上方的小字）。
+struct MKSectionHeader: View {
+    var title: String
+    var body: some View {
+        Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundColor(MK.secondary)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 分组卡片：一张卡片里放多行，行间用缩进的发丝分隔线。
+struct MKGroup<Content: View>: View {
+    var header: String?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let header { MKSectionHeader(title: header) }
+            VStack(spacing: 0) { content }
+                .mkCard()
+        }
+    }
+}
+
+/// 卡片里的一行：统一内边距与最小高度。
+struct MKRow<Content: View>: View {
+    var divider = true
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) { content }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(minHeight: 52)
+            if divider {
+                Rectangle().fill(MK.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 16)
             }
         }
     }

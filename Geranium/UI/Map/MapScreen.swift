@@ -33,8 +33,16 @@ struct MapScreen: View {
                     .padding(.top, 50)
 
                 if viewModel.isSearching {
-                    ProgressView("正在搜索…")
-                        .padding(.horizontal)
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在搜索…")
+                            .font(.subheadline)
+                            .foregroundColor(MK.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .mkCard(radius: MK.fieldRadius, material: true)
+                    .padding(.horizontal)
                 } else if viewModel.showSearchResults && !viewModel.searchResults.isEmpty {
                     SearchResultList(results: viewModel.searchResults, onSelect: { result in
                         dismissKeyboard()
@@ -104,7 +112,8 @@ struct MapScreen: View {
     private var searchBar: some View {
         HStack {
             Image(systemName: "magnifyingglass")
-                .foregroundColor(.secondary)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(MK.tertiary)
             TextField("搜索地点", text: $viewModel.searchText, onCommit: {
                 dismissKeyboard()
                 viewModel.performSearch()
@@ -117,13 +126,14 @@ struct MapScreen: View {
             if !viewModel.searchText.isEmpty {
                 Button(action: viewModel.clearSearch) {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(MK.tertiary)
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .foregroundColor(MK.text)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .mkCard(radius: MK.fieldRadius, material: true)
         .padding(.horizontal)
     }
 }
@@ -132,39 +142,33 @@ private struct MapControlPanel: View {
     @ObservedObject var viewModel: MapViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(viewModel.selectedLocation?.label ?? "当前预览")
-                    .font(.headline)
-                if let coordinate = viewModel.selectedLocation?.coordinateDescription {
-                    Text(coordinate)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("点击地图即可放置定位点")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                MKTile(symbol: viewModel.isSpoofingActive ? "location.fill" : "mappin.and.ellipse", size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(viewModel.selectedLocation?.label ?? "当前预览")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(MK.text)
+                        .lineLimit(1)
+                    Text(viewModel.selectedLocation?.coordinateDescription ?? "点击地图即可放置定位点")
+                        .font(.footnote)
+                        .foregroundColor(MK.secondary)
+                        .lineLimit(1)
                 }
+                Spacer(minLength: 8)
+                MKStatusPill(text: viewModel.isSpoofingActive ? "模拟中" : "未模拟",
+                             kind: viewModel.isSpoofingActive ? .ok : .neutral)
             }
 
             Button(action: viewModel.toggleSpoofing) {
                 Text(viewModel.primaryButtonTitle)
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(viewModel.primaryButtonDisabled ? Color.gray.opacity(0.3) : Color.accentColor)
-                    .foregroundColor(viewModel.primaryButtonDisabled ? .secondary : .white)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
+            .buttonStyle(MKCapsuleButtonStyle(tint: viewModel.isSpoofingActive ? MK.danger : MK.accent,
+                                              filled: !viewModel.isSpoofingActive))
             .disabled(viewModel.primaryButtonDisabled)
-
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06))
-        }
+        .padding(16)
+        .mkCard(material: true)
     }
 }
 
@@ -178,11 +182,10 @@ private struct FloatingAddButton: View {
                 Spacer()
                 Button(action: action) {
                     Image(systemName: "plus")
-                        .font(.title2)
-                        .foregroundColor(.white)
-                        .padding(18)
-                        .background(Color.accentColor, in: Circle())
-                        .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(MK.accent)
+                        .frame(width: 54, height: 54)
+                        .mkCard(radius: 27, material: true)
                 }
                 .padding(.trailing, 24)
                 .padding(.bottom, 120 + DockMetrics.reserved)
@@ -197,28 +200,34 @@ private struct SearchResultList: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 ForEach(results) { result in
                     Button(action: { onSelect(result) }) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(result.title)
-                                .font(.headline)
-                                .foregroundColor(.primary)
-                            if !result.subtitle.isEmpty {
-                                Text(result.subtitle)
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 12) {
+                            MKTile(symbol: "mappin", size: 30)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(result.title)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(MK.text)
+                                if !result.subtitle.isEmpty {
+                                    Text(result.subtitle)
+                                        .font(.footnote)
+                                        .foregroundColor(MK.secondary)
+                                        .lineLimit(2)
+                                }
                             }
+                            Spacer(minLength: 0)
                         }
-                        .padding()
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(.systemBackground).opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
                     }
                 }
             }
         }
-        .frame(maxHeight: 240)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 4)
+        .frame(maxHeight: 260)
+        .mkCard(radius: MK.fieldRadius, material: true)
     }
 }

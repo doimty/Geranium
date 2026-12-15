@@ -45,80 +45,63 @@ struct BookmarkEditorView: View {
     var body: some View {
         Group {
             if #available(iOS 16.0, *) {
-                editorNavigationStack
+                NavigationStack { editor }
             } else {
-                editorNavigationView
+                NavigationView { editor }
             }
         }
     }
 
-    @ViewBuilder
-    @available(iOS 16.0, *)
-    private var editorNavigationStack: some View {
-        NavigationStack {
-            Form {
-                Section(header: Text("基本信息")) {
-                    TextField("名称", text: $name)
-                    TextField("备注（可选）", text: $note)
+    private var editor: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                MKGroup(header: "基本信息") {
+                    field("名称", text: $name, symbol: "textformat")
+                    field("备注（可选）", text: $note, symbol: "note.text", divider: false)
                 }
 
-                Section(header: Text("坐标")) {
-                    TextField("纬度", text: $latitude)
-                        .keyboardType(.numbersAndPunctuation)
-                    TextField("经度", text: $longitude)
-                        .keyboardType(.numbersAndPunctuation)
-                }
-            }
-            .navigationTitle(mode.existingBookmark == nil ? "新增收藏" : "编辑收藏")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消", action: onCancel)
+                MKGroup(header: "坐标") {
+                    field("纬度", text: $latitude, symbol: "arrow.up.and.down", numeric: true)
+                    field("经度", text: $longitude, symbol: "arrow.left.and.right", numeric: true, divider: false)
                 }
 
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: validateAndSave)
-                }
+                Button("保存", action: validateAndSave)
+                    .buttonStyle(MKCapsuleButtonStyle(tint: MK.accent, filled: true))
+                    .padding(.top, 4)
             }
-            .alert(isPresented: $showValidationError) {
-                Alert(title: Text("坐标无效"),
-                      message: Text("请填写完整的经纬度。"),
-                      dismissButton: .default(Text("确定")))
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .mkPageBackground()
+        .navigationTitle(mode.existingBookmark == nil ? "新增收藏" : "编辑收藏")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消", action: onCancel)
             }
+
+            ToolbarItem(placement: .confirmationAction) {
+                Button("保存", action: validateAndSave)
+                    .font(.system(size: 17, weight: .semibold))
+            }
+        }
+        .alert(isPresented: $showValidationError) {
+            Alert(title: Text("坐标无效"),
+                  message: Text("请填写完整的经纬度。"),
+                  dismissButton: .default(Text("确定")))
         }
     }
 
-    private var editorNavigationView: some View {
-        NavigationView {
-            Form {
-                Section(header: Text("基本信息")) {
-                    TextField("名称", text: $name)
-                    TextField("备注（可选）", text: $note)
-                }
-
-                Section(header: Text("坐标")) {
-                    TextField("纬度", text: $latitude)
-                        .keyboardType(.numbersAndPunctuation)
-                    TextField("经度", text: $longitude)
-                        .keyboardType(.numbersAndPunctuation)
-                }
-            }
-            .navigationTitle(mode.existingBookmark == nil ? "新增收藏" : "编辑收藏")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消", action: onCancel)
-                }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: validateAndSave)
-                }
-            }
-            .alert(isPresented: $showValidationError) {
-                Alert(title: Text("坐标无效"),
-                      message: Text("请填写完整的经纬度。"),
-                      dismissButton: .default(Text("确定")))
-            }
+    private func field(_ title: String, text: Binding<String>, symbol: String,
+                       numeric: Bool = false, divider: Bool = true) -> some View {
+        MKRow(divider: divider) {
+            MKTile(symbol: symbol)
+            TextField(title, text: text)
+                .font(.system(size: 16))
+                .foregroundColor(MK.text)
+                .keyboardType(numeric ? .numbersAndPunctuation : .default)
+                .disableAutocorrection(numeric)
         }
     }
 
