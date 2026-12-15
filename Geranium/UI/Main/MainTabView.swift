@@ -556,12 +556,8 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         return self
             .background {
-                if material {
-                    // 叠在地图上：和原版一样只用系统超薄毛玻璃，透出地图颜色。
-                    shape.fill(.ultraThinMaterial)
-                } else {
-                    shape.fill(MK.fill)
-                }
+                // 所有卡片 / Cell 都用原版的系统超薄毛玻璃底。
+                shape.fill(.ultraThinMaterial)
             }
             .overlay(MKEdge(shape: shape))
             .clipShape(shape)
