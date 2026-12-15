@@ -10,6 +10,8 @@ import SwiftUI
 struct BookmarksScreen: View {
     @ObservedObject var viewModel: BookmarksViewModel
     @EnvironmentObject private var bookmarkStore: BookmarkStore
+    @State private var openSwipeID: UUID?
+    @State private var editMode: EditMode = .inactive
 
     var body: some View {
         Group {
@@ -77,31 +79,25 @@ struct BookmarksScreen: View {
                     .deleteDisabled(true)
 
                     ForEach(bookmarkStore.bookmarks) { bookmark in
-                        BookmarkCardView(bookmark: bookmark,
-                                         isActive: bookmark.id == bookmarkStore.lastUsedBookmarkID,
-                                         action: {
-                            viewModel.select(bookmark)
-                        })
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                viewModel.delete(bookmark)
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-
-                            Button {
-                                viewModel.edit(bookmark)
-                            } label: {
-                                Label("编辑", systemImage: "pencil")
-                            }
-                            .tint(.orange)
+                        MKSwipeRow(id: bookmark.id, openID: $openSwipeID, enabled: editMode != .active,
+                                   onEdit: { viewModel.edit(bookmark) },
+                                   onDelete: { viewModel.delete(bookmark) }) {
+                            BookmarkCardView(bookmark: bookmark,
+                                             isActive: bookmark.id == bookmarkStore.lastUsedBookmarkID,
+                                             action: {
+                                viewModel.select(bookmark)
+                            })
                         }
+                        // 系统左滑删除会和自定义左滑冲突，只在编辑模式下允许系统删除。
+                        .deleteDisabled(editMode != .active)
                     }
                     .onMove(perform: viewModel.moveBookmarks)
                     .onDelete(perform: viewModel.deleteBookmarks)
             }
         }
         .listStyle(.plain)
+        .environment(\.editMode, $editMode)
+        .onChange(of: editMode) { mode in if mode == .active { openSwipeID = nil } }
         .mkHideListBackground()
         .mkPageBackground()
         .navigationTitle("收藏")
