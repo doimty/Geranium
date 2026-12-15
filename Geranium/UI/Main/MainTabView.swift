@@ -509,7 +509,8 @@ enum MK {
     static let tertiary = Color(uiColor: Glass.dyn(Glass.rgb(0x676E8A), Glass.rgb(0x6E7699)))
     static let accent = Color(uiColor: LiquidTheme.accent)
     static let online = Color(uiColor: Glass.dyn(Glass.rgb(0x16724A), Glass.rgb(0x30D158)))
-    static let danger = Color(uiColor: Glass.dyn(Glass.rgb(0xB3261E), Glass.rgb(0xFF7D6E)))
+    /// 红色（停止、删除、错误）与底栏强调色同步，不再单独一套红。
+    static let danger = accent
     /// 卡片底：浅色不透明白，深色墨蓝 36%。
     static let fillUI = Glass.dyn(Glass.rgb(0xFFFFFF), Glass.rgb(0x141E50, 0.36))
     static let fill = Color(uiColor: fillUI)
@@ -640,7 +641,7 @@ struct MKStatusPill: View {
             switch kind {
             case .ok: return (.green, MK.online, Color.green.opacity(0.14))
             case .neutral: return (Color(uiColor: .systemGray2), MK.secondary, Color.gray.opacity(0.14))
-            case .bad: return (.red, MK.danger, Color.red.opacity(0.13))
+            case .bad: return (MK.danger, MK.danger, MK.danger.opacity(0.13))
             }
         }()
         HStack(spacing: 6) {

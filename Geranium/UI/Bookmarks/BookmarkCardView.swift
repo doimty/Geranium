@@ -86,7 +86,7 @@ struct MKSwipeRow<Content: View>: View {
             .background(alignment: .trailing) {
                 HStack(spacing: spacing) {
                     actionButton("编辑", "pencil", Color(uiColor: .systemOrange)) { close(); onEdit() }
-                    actionButton("删除", "trash", Color(uiColor: .systemRed)) { close(); onDelete() }
+                    actionButton("删除", "trash", MK.danger) { close(); onDelete() }
                 }
                 .opacity(Double(progress))
                 .scaleEffect(0.85 + 0.15 * progress, anchor: .trailing)
