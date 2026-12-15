@@ -241,7 +241,8 @@ final class LiquidDock: UIView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         isMultipleTouchEnabled = false
-        backgroundColor = Glass.dyn(UIColor(white: 1, alpha: 0.42), UIColor(white: 1, alpha: 0.07))
+        // 与卡片统一：只用系统超薄毛玻璃，不再额外叠白色底。
+        backgroundColor = .clear
         layer.cornerCurve = .continuous
         layer.borderWidth = 1 / UIScreen.main.scale
         layer.borderColor = Glass.stroke.resolvedColor(with: traitCollection).cgColor
