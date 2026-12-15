@@ -551,14 +551,16 @@ struct MKEdge<S: InsettableShape>: View {
 }
 
 extension View {
-    /// 扁平卡片：卡片底色 + 渐变发丝边，无阴影。`material`：叠在地图上时先垫一层毛玻璃。
+    /// 扁平卡片：卡片底色 + 渐变发丝边，无阴影。`material`：叠在地图上时改用超薄毛玻璃底。
     func mkCard(radius: CGFloat = MK.cardRadius, material: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         return self
             .background {
-                ZStack {
-                    if material { shape.fill(.ultraThinMaterial) }
-                    shape.fill(material ? MK.fill.opacity(0.78) : MK.fill)
+                if material {
+                    // 叠在地图上：和原版一样只用系统超薄毛玻璃，透出地图颜色。
+                    shape.fill(.ultraThinMaterial)
+                } else {
+                    shape.fill(MK.fill)
                 }
             }
             .overlay(MKEdge(shape: shape))

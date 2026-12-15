@@ -64,6 +64,8 @@ struct MapScreen: View {
 
             FloatingAddButton(action: viewModel.openBookmarkCreator)
         }
+        // 键盘弹出时底部面板和 + 按钮留在原位，不跟着键盘顶上去。
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .alert(isPresented: $viewModel.showErrorAlert) {
             Alert(title: Text(""),
                   message: Text(viewModel.errorMessage ?? "发生未知错误"),
