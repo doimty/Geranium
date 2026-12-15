@@ -592,9 +592,9 @@ struct MKBackdrop: View {
                                ? [Color(red: 0.07, green: 0.07, blue: 0.10), Color(red: 0.05, green: 0.05, blue: 0.08), Color(red: 0.03, green: 0.05, blue: 0.06)]
                                : [Color(uiColor: Glass.rgb(0xF8F9FE)), Color(uiColor: Glass.rgb(0xF1F3FB)), Color(uiColor: Glass.rgb(0xEAF2F3))],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [MK.accent.opacity(dark ? 0.10 : 0.08), .clear],
+                RadialGradient(colors: [Color(uiColor: .systemIndigo).opacity(dark ? 0.12 : 0.10), .clear],
                                center: UnitPoint(x: 0.85, y: 0.08), startRadius: 0, endRadius: w * 0.7)
-                RadialGradient(colors: [MK.accent.opacity(dark ? 0.05 : 0.05), .clear],
+                RadialGradient(colors: [Color(uiColor: .systemTeal).opacity(dark ? 0.06 : 0.08), .clear],
                                center: UnitPoint(x: 0.05, y: 0.62), startRadius: 0, endRadius: w * 0.6)
             }
             .frame(width: w, height: h)
@@ -629,7 +629,7 @@ struct MKCapsuleButtonStyle: ButtonStyle {
     }
 }
 
-/// 状态胶囊：圆点 + 文字，强调色 / 灰色 / 红色。
+/// 状态胶囊：圆点 + 文字，绿色 / 灰色 / 红色。
 struct MKStatusPill: View {
     enum Kind { case ok, neutral, bad }
     var text: String
@@ -638,7 +638,7 @@ struct MKStatusPill: View {
     var body: some View {
         let (dot, fg, bg): (Color, Color, Color) = {
             switch kind {
-            case .ok: return (MK.accent, MK.accent, MK.accent.opacity(0.14))  // 强调色跟随底栏
+            case .ok: return (.green, MK.online, Color.green.opacity(0.14))
             case .neutral: return (Color(uiColor: .systemGray2), MK.secondary, Color.gray.opacity(0.14))
             case .bad: return (.red, MK.danger, Color.red.opacity(0.13))
             }
