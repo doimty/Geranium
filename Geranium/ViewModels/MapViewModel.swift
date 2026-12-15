@@ -70,6 +70,14 @@ final class MapViewModel: ObservableObject {
                                             span: MKCoordinateSpan(latitudeDelta: settings.mapSpanDegrees,
                                                                    longitudeDelta: settings.mapSpanDegrees))
 
+        // 上次运行留下的模拟（App 被系统回收后重开）：把选中点放回地图并居中，按钮显示「停止模拟」。
+        if let restored = engine.restoredSourcePoint, engine.session.isActive {
+            self.selectedLocation = restored
+            self.mapRegion = MKCoordinateRegion(center: restored.coordinate, span: mapRegion.span)
+            self.lastMapCenter = restored.coordinate
+            self.hasCenteredOnUser = true
+        }
+
         engine.$session
             .receive(on: RunLoop.main)
             .sink { [weak self] session in

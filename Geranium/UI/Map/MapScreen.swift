@@ -26,7 +26,7 @@ struct MapScreen: View {
                               viewModel.handleMapTap(coordinate)
                           },
                           onRegionChange: viewModel.updateMapCenter)
-            .ignoresSafeArea(edges: [.top])
+            .ignoresSafeArea(edges: [.top, .bottom])
 
             VStack(spacing: 12) {
                 searchBar
@@ -49,7 +49,9 @@ struct MapScreen: View {
             VStack {
                 Spacer()
                 MapControlPanel(viewModel: viewModel)
-                    .padding()
+                    .padding(.horizontal)
+                    .padding(.top)
+                    .padding(.bottom, DockMetrics.reserved)
             }
 
             FloatingAddButton(action: viewModel.openBookmarkCreator)
@@ -183,7 +185,7 @@ private struct FloatingAddButton: View {
                         .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
                 }
                 .padding(.trailing, 24)
-                .padding(.bottom, 120)
+                .padding(.bottom, 120 + DockMetrics.reserved)
             }
         }
     }
