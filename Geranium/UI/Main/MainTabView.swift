@@ -2,7 +2,7 @@
 //  MainTabView.swift
 //  Geranium
 //
-//  底栏：液态玻璃浮动 Dock（移植自 MntKit 3.3.0 的 LiquidGlassView + LiquidDock）。
+//  底栏：扁平毛玻璃浮动 Dock（移植自 MntKit 3.2.1 的 LiquidDock，无折射）。
 //  系统 TabBar 保留用于页面容器与选中状态，但隐藏，由 LiquidDock 绘制标签。
 //
 
@@ -125,6 +125,10 @@ enum Glass {
         UIColor { $0.userInterfaceStyle == .dark ? dark : light }
     }
     static let separator = dyn(rgb(0xDDE1EC), UIColor(white: 1, alpha: 0.08))
+    static let stroke = dyn(rgb(0xC9CEDD), UIColor(white: 1, alpha: 0.12))
+    static func wash(_ dark: CGFloat, light: CGFloat) -> UIColor {
+        dyn(rgb(0x2C49AE, light), UIColor(white: 1, alpha: dark))
+    }
     static let text = dyn(rgb(0x141A33), rgb(0xEEF1FF))
 }
 
@@ -137,242 +141,53 @@ enum Haptics {
     static func select() { UISelectionFeedbackGenerator().selectionChanged() }
 }
 
+// MARK: - 扁平 Dock（MntKit 3.2.1）
 
-// MARK: - liquid glass (3.3.0)
-//
-// Glass for iOS 15+ in the way Telegram-iOS draws its pre-iOS 26 "legacy" glass
-// (GlassBackgroundComponent/LegacyGlassView): a private CABackdropLayer that samples what is behind
-// the view, run through a small blur and a strong saturation boost, then a thin tint, a top sheen and a
-// bright rim on top. Ported from Doimty's MntKit 3.3.0 (LiquidGlass.swift / LiquidDock); no Telegram code is copied.
-//
-// The refraction Telegram adds on iOS 17+ (a mesh transform on the backdrop) is left out: Geranium runs on
-// iOS 15, and every layer here stays a plain view, so UIView animations carry the glass along.
-// Low Power Mode, Reduce Transparency, or a missing CABackdropLayer fall back to a system material.
+/// Hairline edge that fades from top to bottom (MntKit 3.2.1 EdgeLayer).
+final class EdgeLayer: CAGradientLayer {
+    private let shape = CAShapeLayer()
+    private static let top = Glass.wash(0.10, light: 0.14)
+    private static let bottom = Glass.wash(0.04, light: 0.07)
 
-enum GlassFilters {
-    static let backdropClass: AnyClass? = NSClassFromString("CABackdropLayer")
-    private static let filterClass: AnyObject? = NSClassFromString("CAFilter")
-
-    /// `CAFilter.filterWithType:`; nil when the class or the type is missing on this system.
-    static func make(_ type: String) -> NSObject? {
-        guard let cls = filterClass else { return nil }
-        let sel = NSSelectorFromString("filterWithType:")
-        guard cls.responds(to: sel) else { return nil }
-        return cls.perform(sel, with: type as NSString)?.takeUnretainedValue() as? NSObject
+    override init() {
+        super.init()
+        startPoint = CGPoint(x: 0.5, y: 0)
+        endPoint = CGPoint(x: 0.5, y: 1)
+        shape.fillColor = nil
+        shape.strokeColor = UIColor.black.cgColor
+        shape.lineWidth = 1
+        mask = shape
     }
 
-    static var available: Bool { backdropClass != nil && make("gaussianBlur") != nil }
-
-    /// System settings that ask for less see-through glass.
-    static var prefersSolid: Bool {
-        ProcessInfo.processInfo.isLowPowerModeEnabled || UIAccessibility.isReduceTransparencyEnabled
-    }
-}
-
-/// A view whose own layer is a CABackdropLayer, so its frame and corners animate with UIKit.
-private final class BackdropView: UIView {
-    override class var layerClass: AnyClass { GlassFilters.backdropClass ?? CALayer.self }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        // Sample at half resolution: the blur hides it and iOS 15 devices keep their frame rate.
-        if layer.responds(to: NSSelectorFromString("setScale:")) { layer.setValue(0.5, forKey: "scale") }
-        layer.rasterizationScale = 0.5
-    }
-
+    override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func apply(blur: CGFloat, saturation: CGFloat, brightness: CGFloat) {
-        var filters: [NSObject] = []
-        if let s = GlassFilters.make("colorSaturate") {
-            s.setValue(saturation, forKey: "inputAmount")
-            filters.append(s)
-        }
-        if brightness != 0, let b = GlassFilters.make("colorBrightness") {
-            b.setValue(brightness, forKey: "inputAmount")
-            filters.append(b)
-        }
-        if let g = GlassFilters.make("gaussianBlur") {
-            g.setValue(blur, forKey: "inputRadius")
-            g.setValue(true, forKey: "inputNormalizeEdges")
-            filters.append(g)
-        }
-        layer.filters = filters
-    }
-}
-
-private final class GradientFill: UIView {
-    override class var layerClass: AnyClass { CAGradientLayer.self }
-    var gradient: CAGradientLayer { layer as! CAGradientLayer }
-}
-
-final class LiquidGlassView: UIView {
-    enum Style {
-        /// Floating bars: the dock and the navigation bar (iPadn tab bar: blur 20, saturation 1.8).
-        case bar
-        /// The selection lens that slides inside the dock: barely blurred, bright and clear.
-        case lens
-        /// Dialogs, toasts and other floating panels: frosted enough to read text on.
-        case panel
-    }
-
-    enum Shape: Equatable {
-        case capsule
-        case rounded(CGFloat)
-    }
-
-    let style: Style
-    var shape: Shape { didSet { if shape != oldValue { setNeedsLayout() } } }
-    /// A colour wash over the glass (the reload bar's amber); nil for the neutral tint.
-    var tint: UIColor? { didSet { restyle() } }
-    var showsRim = true { didSet { rim.isHidden = !showsRim } }
-    /// Views put here sit above the glass.
-    let contentView = UIView()
-
-    private var backdrop: BackdropView?
-    private var fallback: UIVisualEffectView?
-    private let fill = UIView()
-    private let sheen = GradientFill()
-    /// The 1 pt edge. A border (not a masked stroke), so it follows the corners while bounds animate.
-    private let rim = UIView()
-
-    init(style: Style, shape: Shape = .capsule) {
-        self.style = style
-        self.shape = shape
-        super.init(frame: .zero)
-        isUserInteractionEnabled = false
-        clipsToBounds = true
-        layer.cornerCurve = .continuous
-        for v in [fill, sheen, rim, contentView] {
-            v.isUserInteractionEnabled = v === contentView
-            v.frame = bounds
-            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            addSubview(v)
-        }
-        sheen.gradient.startPoint = CGPoint(x: 0.5, y: 0)
-        sheen.gradient.endPoint = CGPoint(x: 0.5, y: 1)
-        sheen.gradient.locations = [0, 0.55]
-        rim.layer.cornerCurve = .continuous
-        rim.layer.borderWidth = 1
-        for name in [Notification.Name.NSProcessInfoPowerStateDidChange,
-                     UIAccessibility.reduceTransparencyStatusDidChangeNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: name, object: nil)
-        }
-        rebuild()
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    deinit { NotificationCenter.default.removeObserver(self) }
-
-    @objc private func settingsChanged() {
-        DispatchQueue.main.async { [weak self] in self?.rebuild() }
-    }
-
-    private var usesBackdrop: Bool { GlassFilters.available && !GlassFilters.prefersSolid }
-
-    private func rebuild() {
-        backdrop?.removeFromSuperview()
-        fallback?.removeFromSuperview()
-        backdrop = nil
-        fallback = nil
-        let base: UIView
-        if usesBackdrop {
-            let b = BackdropView(frame: bounds)
-            switch style {
-            case .bar: b.apply(blur: 20, saturation: 1.8, brightness: 0)
-            case .lens: b.apply(blur: 2, saturation: 1.5, brightness: 0.02)
-            case .panel: b.apply(blur: 24, saturation: 1.6, brightness: 0)
-            }
-            backdrop = b
-            base = b
-        } else {
-            let material: UIBlurEffect.Style = style == .lens ? .systemUltraThinMaterial : .systemThinMaterial
-            let v = UIVisualEffectView(effect: UIBlurEffect(style: material))
-            v.isUserInteractionEnabled = false
-            fallback = v
-            base = v
-        }
-        base.frame = bounds
-        base.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        insertSubview(base, at: 0)
-        restyle()
-    }
-
-    /// Tint, sheen and rim strengths per style and appearance.
-    private func restyle() {
-        let dark = traitCollection.userInterfaceStyle == .dark
-        let solid = backdrop == nil
-        let wash: UIColor
-        let shine: CGFloat
-        let rimAlpha: CGFloat
-        switch style {
-        case .bar:
-            wash = dark ? UIColor(white: 1, alpha: 0.06) : UIColor(white: 1, alpha: solid ? 0.30 : 0.42)
-            shine = dark ? 0.08 : 0.30
-            rimAlpha = dark ? 0.16 : 0.75
-        case .lens:
-            wash = dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.62)
-            shine = dark ? 0.16 : 0.45
-            rimAlpha = dark ? 0.28 : 0.90
-        case .panel:
-            wash = dark ? Glass.rgb(0x131932, 0.62) : UIColor(white: 1, alpha: 0.62)
-            shine = dark ? 0.06 : 0.25
-            rimAlpha = dark ? 0.14 : 0.70
-        }
-        fill.backgroundColor = wash
-        if let t = tint?.resolvedColor(with: traitCollection) {
-            fill.backgroundColor = t.withAlphaComponent(dark ? 0.16 : 0.12)
-        }
+    func fit(_ bounds: CGRect, radius: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sheen.gradient.colors = [UIColor.white.withAlphaComponent(shine).cgColor, UIColor.white.withAlphaComponent(0).cgColor]
-        // The sheen makes the top of the edge read brighter than the bottom (light from above).
-        // Light mode: a touch of ink in the rim so the glass edge shows on the pale page.
-        rim.layer.borderColor = (dark ? UIColor(white: 1, alpha: rimAlpha)
-                                      : Glass.rgb(0xD5DCF2).withAlphaComponent(rimAlpha)).cgColor
+        colors = [Self.top.cgColor, Self.bottom.cgColor]
+        frame = bounds
+        shape.frame = bounds
+        let r = max(0, radius - 0.5)
+        let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let rr = min(r, rect.width / 2, rect.height / 2)
+        shape.path = rect.isEmpty ? nil : CGPath(roundedRect: rect, cornerWidth: rr, cornerHeight: rr, transform: nil)
+        superlayer?.cornerCurve = .circular
         CATransaction.commit()
     }
-
-    private var radius: CGFloat {
-        switch shape {
-        case .capsule: return bounds.height / 2
-        case .rounded(let r): return min(r, bounds.height / 2, bounds.width / 2)
-        }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // Set inside UIKit's animation blocks when the host animates bounds, so the corner follows.
-        let r = radius
-        layer.cornerRadius = r
-        fallback?.layer.cornerRadius = r
-        rim.layer.cornerRadius = r
-        rim.layer.borderWidth = 1 / UIScreen.main.scale * (UIScreen.main.scale > 2 ? 2 : 1.5)
-    }
-
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-        super.traitCollectionDidChange(previous)
-        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle { restyle() }
-    }
 }
-
-
 
 /// Floating capsule tab bar. The capsule motion follows MetalTabbar by SHTM (MIT,
 /// https://github.com/Tangerine-29/MetalTabbar): press the selected tab and drag the lifted capsule
 /// across, or hold any tab briefly; on release it snaps to the nearest tab with a spring. A plain tap
-/// moves the capsule with a short stretch. 3.3.0: the dock and the capsule are LiquidGlassView (Telegram's
-/// pre-iOS 26 glass: backdrop blur + saturation, sheen and rim), the dock after iPadn's glass tab bar.
+/// moves the capsule with a short stretch. The Metal refraction is not ported (blur only, iOS 15 cost).
 final class LiquidDock: UIView {
     static let height: CGFloat = 64
     static let bottomGap: CGFloat = 6
     var onSelect: ((Int) -> Void)?
     private(set) var selected = 0
-    private let glass = LiquidGlassView(style: .bar)
-    /// The selection lens. Its own glass, so it brightens what passes under it.
-    private let pill = LiquidGlassView(style: .lens)
+    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    private let pill = UIView()
     private var items: [DockItem] = []
     private let inset: CGFloat = 4
     /// The capsule is a little wider than one slot, so it overlaps its neighbours (MetalTabbar: 8.25).
@@ -425,14 +240,27 @@ final class LiquidDock: UIView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         isMultipleTouchEnabled = false
-        backgroundColor = .clear
+        backgroundColor = Glass.dyn(UIColor(white: 1, alpha: 0.42), UIColor(white: 1, alpha: 0.07))
         layer.cornerCurve = .continuous
-        // Floating glass needs a soft lift off the page (iPadn: 12% black, radius 16, 6 down).
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowRadius = 16
-        layer.shadowOffset = CGSize(width: 0, height: 6)
-        addSubview(glass)
+        layer.borderWidth = 1 / UIScreen.main.scale
+        layer.borderColor = Glass.stroke.resolvedColor(with: traitCollection).cgColor
+        layer.shadowColor = Glass.rgb(0x281E0A).cgColor
+        layer.shadowOpacity = 0  // 3.4: app-card style, no shadow
+        layer.addSublayer(dockEdge)
+        layer.shadowRadius = 18
+        layer.shadowOffset = CGSize(width: 0, height: 10)
+        blur.isUserInteractionEnabled = false
+        blur.clipsToBounds = true
+        blur.layer.cornerCurve = .continuous
+        addSubview(blur)
         pill.isUserInteractionEnabled = false
+        pill.backgroundColor = Self.pillRest
+        pill.layer.cornerCurve = .continuous
+        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.22).cgColor
+        pill.layer.shadowColor = UIColor.black.cgColor
+        pill.layer.shadowOpacity = 0.08
+        pill.layer.shadowRadius = 8
+        pill.layer.shadowOffset = CGSize(width: 0, height: 3)
         addSubview(pill)
         for (i, spec) in specs.enumerated() {
             let item = DockItem(spec.0, spec.1)
@@ -445,9 +273,14 @@ final class LiquidDock: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    private let dockEdge = EdgeLayer()
+    private static let pillRest = Glass.dyn(UIColor(white: 1, alpha: 0.92), UIColor(white: 1, alpha: 0.12))
+    private static let pillLifted = Glass.dyn(UIColor(white: 1, alpha: 0.70), UIColor(white: 1, alpha: 0.18))
+
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        layer.shadowOpacity = traitCollection.userInterfaceStyle == .dark ? 0.30 : 0.12
+        layer.borderColor = Glass.stroke.resolvedColor(with: traitCollection).cgColor
+        setNeedsLayout()   // the edge hairline resolves its colours in layout
     }
 
     // MARK: geometry (slot centres overlap by `overlap`, as in MetalTabbar)
@@ -475,8 +308,11 @@ final class LiquidDock: UIView {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
-        layer.shadowOpacity = traitCollection.userInterfaceStyle == .dark ? 0.30 : 0.12
-        glass.frame = bounds
+        layer.borderWidth = 0
+        dockEdge.fit(bounds, radius: bounds.height / 2)
+        dockEdge.zPosition = 10
+        blur.frame = bounds
+        blur.layer.cornerRadius = bounds.height / 2
         for (i, item) in items.enumerated() {
             item.bounds = CGRect(origin: .zero, size: CGSize(width: step, height: lensSize.height))
             item.center = CGPoint(x: centerX(i), y: bounds.midY)
@@ -487,6 +323,7 @@ final class LiquidDock: UIView {
         pill.layer.removeAllAnimations()
         pill.bounds = CGRect(origin: .zero, size: lensSize)
         pill.center = CGPoint(x: centerX(selected), y: bounds.midY)
+        pill.layer.cornerRadius = lensSize.height / 2
     }
 
     // MARK: touches
@@ -589,8 +426,8 @@ final class LiquidDock: UIView {
         let animations = {
             let scale: CGFloat = lift && !self.reduceMotion ? 1.08 : 1
             self.pill.transform = CGAffineTransform(scaleX: scale, y: scale)
-            // Lifted, the lens turns clearer, like glass picked up off the bar.
-            self.pill.alpha = lift ? 0.82 : 1
+            self.pill.backgroundColor = lift ? Self.pillLifted : Self.pillRest
+            self.pill.layer.borderWidth = lift ? 1 : 0
             for (i, item) in self.items.enumerated() {
                 let grow = lift && !self.reduceMotion && i == self.highlighted
                 item.icon.transform = grow ? CGAffineTransform(scaleX: 1.16, y: 1.16) : .identity
@@ -650,13 +487,12 @@ final class LiquidDock: UIView {
         UIView.animateKeyframes(withDuration: 0.42, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.45) {
                 self.pill.bounds.size = CGSize(width: rest.width + 18, height: rest.height - 2)
-                self.pill.layoutIfNeeded()   // the glass sets its capsule corner in layout
+                self.pill.layer.cornerRadius = (rest.height - 2) / 2
             }
             UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) {
                 self.pill.bounds.size = rest
-                self.pill.layoutIfNeeded()
+                self.pill.layer.cornerRadius = rest.height / 2
             }
         }
     }
 }
-
