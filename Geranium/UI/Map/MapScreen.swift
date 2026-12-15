@@ -15,6 +15,10 @@ struct MapScreen: View {
     @ObservedObject var viewModel: MapViewModel
     @EnvironmentObject private var bookmarkStore: BookmarkStore
     @FocusState private var searchFocused: Bool
+    @State private var keyboardShown = false
+
+    /// 底部留白：平时让出 Dock，键盘弹出时只留一点间距。
+    private var bottomGap: CGFloat { keyboardShown ? 10 : DockMetrics.reserved }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -59,13 +63,18 @@ struct MapScreen: View {
                 MapControlPanel(viewModel: viewModel)
                     .padding(.horizontal)
                     .padding(.top)
-                    .padding(.bottom, DockMetrics.reserved)
+                    .padding(.bottom, bottomGap)
             }
 
-            FloatingAddButton(action: viewModel.openBookmarkCreator)
+            FloatingAddButton(bottomGap: bottomGap, action: viewModel.openBookmarkCreator)
         }
-        // 键盘弹出时底部面板和 + 按钮留在原位，不跟着键盘顶上去。
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        // 键盘弹出时面板跟着顶上去，但贴着键盘，不再留出 Dock 的位置。
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardShown = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardShown = false }
+        }
         .alert(isPresented: $viewModel.showErrorAlert) {
             Alert(title: Text(""),
                   message: Text(viewModel.errorMessage ?? "发生未知错误"),
@@ -175,6 +184,7 @@ private struct MapControlPanel: View {
 }
 
 private struct FloatingAddButton: View {
+    var bottomGap: CGFloat
     var action: () -> Void
 
     var body: some View {
@@ -190,7 +200,7 @@ private struct FloatingAddButton: View {
                         .mkCard(radius: 27, material: true)
                 }
                 .padding(.trailing, 24)
-                .padding(.bottom, 120 + DockMetrics.reserved)
+                .padding(.bottom, 120 + bottomGap)
             }
         }
     }
