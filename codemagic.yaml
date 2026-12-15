@@ -1,0 +1,29 @@
+# Geranium — 编译 TrollStore 用的 tipa（只编主 App 和地图扩展；RootHelper 子模块指向的提交上游已不存在，LocSim 不需要它）。
+workflows:
+  geranium-tipa:
+    name: Geranium tipa
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: 16.4
+    scripts:
+      - name: Tools
+        script: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          brew install ldid
+      - name: Build
+        script: |
+          set -eo pipefail
+          xcodebuild -project Geranium.xcodeproj -scheme Geranium -configuration Release \
+            -derivedDataPath build/DD -destination 'generic/platform=iOS' \
+            ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*MainTabView|BUILD" || true
+          APP=build/DD/Build/Products/Release-iphoneos/Geranium.app
+          test -f "$APP/Geranium"
+          rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision"
+          ldid -Sentitlements.plist "$APP/Geranium"
+          EXT="$APP/PlugIns/Bookmark Location in Geranium.appex"
+          if [ -d "$EXT" ]; then ldid -S"Bookmark Location in Geranium/entitlements.plist" "$EXT/Bookmark Location in Geranium"; fi
+          mkdir -p out Payload && cp -R "$APP" Payload/ && zip -qry out/Geranium.tipa Payload
+          ls -l out
+    artifacts:
+      - out/*.tipa
