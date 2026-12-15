@@ -602,7 +602,7 @@ struct MKBackdrop: View {
     }
 }
 
-/// 胶囊按钮（MKDialog 按钮）：强调色淡底 + 同色发丝边；按下 97% 微缩，禁用变淡。
+/// 胶囊按钮（MKDialog 按钮）：强调色淡底 + 同色发丝边；filled 为主按钮，叠超薄毛玻璃、染色更重。按下 97% 微缩，禁用变淡。
 struct MKCapsuleButtonStyle: ButtonStyle {
     var tint: Color? = MK.accent
     var filled = false
@@ -612,11 +612,17 @@ struct MKCapsuleButtonStyle: ButtonStyle {
         let t = tint ?? MK.text
         return configuration.label
             .font(.system(size: 16, weight: .semibold))
-            .foregroundColor(filled ? .white : t)
+            .foregroundColor(t)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(Capsule().fill(filled ? t : (tint == nil ? MK.wash(0.08, light: 0.06) : t.opacity(0.14))))
-            .overlay(Capsule().strokeBorder(filled ? Color.clear : t.opacity(0.4), lineWidth: 1 / UIScreen.main.scale))
+            // 主按钮（filled）也不用实色：系统超薄毛玻璃 + 强调色淡染 + 同色发丝边，和卡片统一。
+            .background {
+                ZStack {
+                    if filled { Capsule().fill(.ultraThinMaterial) }
+                    Capsule().fill(tint == nil ? MK.wash(0.08, light: 0.06) : t.opacity(filled ? 0.20 : 0.14))
+                }
+            }
+            .overlay(Capsule().strokeBorder(t.opacity(filled ? 0.5 : 0.4), lineWidth: 1 / UIScreen.main.scale))
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
             .scaleEffect(configuration.isPressed && enabled ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
