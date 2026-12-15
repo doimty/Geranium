@@ -96,10 +96,11 @@ struct MapCanvasView: UIViewRepresentable {
             }
             annotationView?.annotation = annotation
             annotationView?.glyphImage = UIImage(systemName: "mappin")
+            // 强调色跟随底栏：模拟中用实色强调色，未模拟的选点用淡一点的强调色。
             if annotation.title??.contains("正在模拟") == true {
-                annotationView?.markerTintColor = UIColor.systemGreen
+                annotationView?.markerTintColor = LiquidTheme.accent
             } else {
-                annotationView?.markerTintColor = UIColor.systemBlue
+                annotationView?.markerTintColor = LiquidTheme.accent.withAlphaComponent(0.75)
             }
             return annotationView
         }
